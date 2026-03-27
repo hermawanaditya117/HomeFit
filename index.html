@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HomeFit Ultimate - Workout App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+        }
+        .animate-bounce-slow {
+            animation: bounce 3s ease-in-out infinite;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(-5px) rotate(3deg); }
+            50% { transform: translateY(5px) rotate(3deg); }
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <div id="app" class="min-h-screen max-w-md mx-auto shadow-2xl bg-white relative overflow-hidden flex flex-col">
+        <!-- Konten akan dimuat oleh JavaScript -->
+    </div>
+
+    <script>
+        // Data Latihan
+        const WORKOUT_PLANS = [
+            { id: 'arms', title: 'Otot Tangan', desc: 'Bicep & Tricep', color: 'bg-blue-600', icon: '💪', exercises: [
+                { name: 'Diamond Push-Ups', reps: 12, unit: 'reps', icon: '💎' },
+                { name: 'Tricep Dips', reps: 15, unit: 'reps', icon: '🪑' },
+                { name: 'Bicep Curls', reps: 15, unit: 'reps', icon: '🥤' }
+            ]},
+            { id: 'chest', title: 'Otot Dada', desc: 'Dada Bidang', color: 'bg-red-600', icon: '👕', exercises: [
+                { name: 'Push-Ups Standar', reps: 15, unit: 'reps', icon: '💪' },
+                { name: 'Wide Push-Ups', reps: 12, unit: 'reps', icon: '👐' },
+                { name: 'Incline Push-Ups', reps: 15, unit: 'reps', icon: '🔼' }
+            ]},
+            { id: 'back', title: 'Otot Punggung', desc: 'Postur Tegap', color: 'bg-indigo-700', icon: '🦅', exercises: [
+                { name: 'Superman', reps: 15, unit: 'reps', icon: '🦸' },
+                { name: 'Reverse Snow Angels', reps: 12, unit: 'reps', icon: '❄️' },
+                { name: 'Bird Dog', reps: 16, unit: 'reps', icon: '🐕' }
+            ]},
+            { id: 'abs', title: 'Otot Perut', desc: 'Core Stabil', color: 'bg-amber-600', icon: '🔥', exercises: [
+                { name: 'Crunches', reps: 20, unit: 'reps', icon: '🔄' },
+                { name: 'Leg Raises', reps: 15, unit: 'reps', icon: '⬆️' },
+                { name: 'Plank', reps: 60, unit: 'detik', icon: '🧘' }
+            ]},
+            { id: 'legs', title: 'Otot Kaki', desc: 'Kaki Kuat', color: 'bg-emerald-600', icon: '🦵', exercises: [
+                { name: 'Air Squats', reps: 20, unit: 'reps', icon: '💨' },
+                { name: 'Lunges', reps: 16, unit: 'reps', icon: '🚶' },
+                { name: 'Wall Sit', reps: 45, unit: 'detik', icon: '🧱' }
+            ]}
+        ];
+
+        // State Management Sederhana
+        let state = {
+            view: 'dashboard',
+            profile: JSON.parse(localStorage.getItem('hf_profile')) || { username: 'Pengguna', level: 1, xp: 0, streak: 0, difficulty: 1, restDuration: 20 },
+            history: JSON.parse(localStorage.getItem('hf_history')) || [],
+            currentPlan: null,
+            exerciseIdx: 0,
+            timer: 0,
+            isTimerRunning: false
+        };
+
+        function saveState() {
+            localStorage.setItem('hf_profile', JSON.stringify(state.profile));
+            localStorage.setItem('hf_history', JSON.stringify(state.history));
+        }
+
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = '';
+
+            if (state.view === 'dashboard') renderDashboard(app);
+            else if (state.view === 'workout') renderWorkout(app);
+            else if (state.view === 'rest') renderRest(app);
+            else if (state.view === 'finished') renderFinished(app);
+            else if (state.view === 'history') renderHistory(app);
+            else if (state.view === 'settings') renderSettings(app);
+
+            lucide.createIcons();
+        }
+
+        // --- Render Views ---
+
+        function renderHeader(container) {
+            const xpPercent = (state.profile.xp % 500) / 5;
+            container.innerHTML += `
+                <header class="bg-white p-6 border-b sticky top-0 z-20 shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <h1 class="text-2xl font-black text-indigo-600 tracking-tighter flex items-center gap-2">
+                            <i data-lucide="zap" class="fill-indigo-600"></i> HOMEFIT
+                        </h1>
+                        <div class="flex items-center gap-2 bg-indigo-50 p-1.5 rounded-full pr-4 border border-indigo-100">
+                            <div class="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white text-[10px] font-black">
+                                ${state.profile.level}
+                            </div>
+                            <span class="text-[10px] font-black text-indigo-700 uppercase tracking-widest">Lv. ${state.profile.level}</span>
+                        </div>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div class="bg-indigo-500 h-full transition-all duration-1000" style="width: ${xpPercent}%"></div>
+                    </div>
+                </header>
+            `;
+        }
+
+        function renderNav(container) {
+            container.innerHTML += `
+                <nav class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-xl border-t p-4 pb-8 flex justify-around max-w-md mx-auto z-40">
+                    <button onclick="changeView('dashboard')" class="flex flex-col items-center gap-1 ${state.view === 'dashboard' ? 'text-indigo-600' : 'text-slate-300'}">
+                        <i data-lucide="dumbbell"></i><span class="text-[10px] font-black">HOME</span>
+                    </button>
+                    <button onclick="changeView('history')" class="flex flex-col items-center gap-1 ${state.view === 'history' ? 'text-indigo-600' : 'text-slate-300'}">
+                        <i data-lucide="history"></i><span class="text-[10px] font-black">LOG</span>
+                    </button>
+                    <button onclick="changeView('settings')" class="flex flex-col items-center gap-1 ${state.view === 'settings' ? 'text-indigo-600' : 'text-slate-300'}">
+                        <i data-lucide="settings"></i><span class="text-[10px] font-black">OPSI</span>
+                    </button>
+                </nav>
+            `;
+        }
+
+        function renderDashboard(container) {
+            renderHeader(container);
+            let content = `<main class="flex-1 overflow-y-auto p-4 space-y-6 pb-28">
+                <div class="bg-indigo-600 rounded-[2.5rem] p-6 text-white shadow-xl relative overflow-hidden">
+                    <div class="relative z-10">
+                        <p class="text-indigo-200 text-xs font-bold uppercase tracking-widest">Aktivitas</p>
+                        <div class="flex gap-8 mt-4">
+                            <div><p class="text-3xl font-black">${state.profile.streak}</p><p class="text-[10px] font-bold opacity-70 uppercase tracking-widest">Streak</p></div>
+                            <div><p class="text-3xl font-black">${state.history.length}</p><p class="text-[10px] font-bold opacity-70 uppercase tracking-widest">Sesi</p></div>
+                        </div>
+                    </div>
+                    <i data-lucide="flame" class="absolute -right-4 -bottom-4 w-32 h-32 text-white/10 rotate-12"></i>
+                </div>
+                <h3 class="font-black text-slate-800 text-lg">PILIH PROGRAM</h3>
+                <div class="grid gap-4">`;
+            
+            WORKOUT_PLANS.forEach(plan => {
+                content += `
+                    <div onclick="startWorkout('${plan.id}')" class="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm flex items-center gap-5 cursor-pointer hover:border-indigo-200">
+                        <div class="${plan.color} w-16 h-16 rounded-3xl flex items-center justify-center text-3xl shadow-lg">${plan.icon}</div>
+                        <div>
+                            <h4 class="font-black text-slate-800">${plan.title}</h4>
+                            <p class="text-xs text-slate-400 font-medium">${plan.desc}</p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            content += `</div></main>`;
+            container.innerHTML += content;
+            renderNav(container);
+        }
+
+        function renderWorkout(app) {
+            const ex = state.currentPlan.exercises[state.exerciseIdx];
+            const val = Math.round(ex.reps * state.profile.difficulty);
+            const progress = ((state.exerciseIdx + 1) / state.currentPlan.exercises.length) * 100;
+
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col p-6 space-y-8">
+                    <div class="flex items-center gap-4">
+                        <button onclick="changeView('dashboard')" class="p-3 bg-white rounded-2xl shadow-sm"><i data-lucide="chevron-left"></i></button>
+                        <div class="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-indigo-600 transition-all" style="width: ${progress}%"></div>
+                        </div>
+                        <span class="font-black text-sm">${state.exerciseIdx + 1}/${state.currentPlan.exercises.length}</span>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center justify-center text-center space-y-10">
+                        <div class="w-64 h-64 bg-white rounded-[3rem] shadow-2xl flex items-center justify-center text-[100px] border-[12px] border-indigo-50 animate-bounce-slow">${ex.icon}</div>
+                        <div class="space-y-2">
+                            <h2 class="text-4xl font-black text-slate-800 uppercase tracking-tighter">${ex.name}</h2>
+                            <div class="text-7xl font-black text-indigo-600">${val}</div>
+                            <span class="text-sm font-black text-slate-400 uppercase tracking-widest">${ex.unit}</span>
+                        </div>
+                    </div>
+                    <button onclick="completeExercise()" class="w-full bg-indigo-600 text-white py-6 rounded-[2.5rem] text-xl font-black shadow-xl">SELESAI</button>
+                </div>
+            `;
+        }
+
+        function renderRest(app) {
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col items-center justify-center bg-indigo-600 text-white text-center p-8">
+                    <h3 class="text-sm font-black uppercase tracking-widest opacity-60">Istirahat</h3>
+                    <div class="text-[120px] font-black leading-none my-4 tabular-nums" id="rest-timer">${state.timer}s</div>
+                    <div class="bg-white/10 p-6 rounded-[2rem] backdrop-blur-md w-full mt-10">
+                        <p class="text-[10px] font-black uppercase tracking-widest text-indigo-200 mb-2">Selanjutnya</p>
+                        <h4 class="text-2xl font-black">${state.currentPlan.exercises[state.exerciseIdx + 1].name}</h4>
+                    </div>
+                    <div class="mt-12 flex gap-4">
+                        <button onclick="addTime(10)" class="px-8 py-4 rounded-3xl border border-white/30 font-black"> +10s </button>
+                        <button onclick="skipRest()" class="px-8 py-4 rounded-3xl bg-white text-indigo-600 font-black"> LEWATI </button>
+                    </div>
+                </div>
+            `;
+            startRestInterval();
+        }
+
+        function renderFinished(app) {
+            const xp = state.currentPlan.exercises.length * 25 * state.profile.difficulty;
+            app.innerHTML = `
+                <div class="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-8">
+                    <div class="text-9xl">🏆</div>
+                    <h2 class="text-4xl font-black text-slate-800 tracking-tighter">KERJA BAGUS!</h2>
+                    <div class="w-full grid grid-cols-2 gap-4">
+                        <div class="bg-slate-50 p-6 rounded-3xl"><p class="text-[10px] font-bold text-slate-400 uppercase">XP Bonus</p><p class="text-2xl font-black text-indigo-600">+${Math.round(xp)}</p></div>
+                        <div class="bg-slate-50 p-6 rounded-3xl"><p class="text-[10px] font-bold text-slate-400 uppercase">Latihan</p><p class="text-2xl font-black text-indigo-600">${state.currentPlan.exercises.length}</p></div>
+                    </div>
+                    <button onclick="changeView('dashboard')" class="w-full bg-slate-900 text-white py-6 rounded-[2.5rem] font-black text-lg">KEMBALI KE BERANDA</button>
+                </div>
+            `;
+        }
+
+        function renderHistory(app) {
+            renderHeader(app);
+            let content = `<main class="p-6 space-y-4 pb-28"><h3 class="font-black text-xl">RIWAYAT</h3>`;
+            if (state.history.length === 0) content += `<p class="text-center py-20 opacity-30 italic">Belum ada data</p>`;
+            else {
+                state.history.forEach(item => {
+                    content += `
+                        <div class="bg-white p-5 rounded-3xl border border-slate-100 flex justify-between items-center">
+                            <div><p class="font-black">${item.planTitle}</p><p class="text-[10px] text-slate-400">${item.date}</p></div>
+                            <div class="text-right"><p class="text-indigo-600 font-black">+${item.xp} XP</p></div>
+                        </div>
+                    `;
+                });
+            }
+            content += `</main>`;
+            app.innerHTML += content;
+            renderNav(app);
+        }
+
+        function renderSettings(app) {
+            renderHeader(app);
+            app.innerHTML += `
+                <main class="p-6 space-y-6 pb-28">
+                    <h3 class="font-black text-xl">PENGATURAN</h3>
+                    <div class="bg-white p-6 rounded-[2rem] border border-slate-100 space-y-6">
+                        <div>
+                            <label class="text-[10px] font-bold text-slate-400 uppercase">Nama</label>
+                            <input onchange="updateProfile('username', this.value)" type="text" value="${state.profile.username}" class="w-full border-b py-2 font-bold outline-none">
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <p class="font-bold">Istirahat (detik)</p>
+                            <div class="flex items-center gap-3">
+                                <button onclick="updateProfile('restDuration', state.profile.restDuration - 5)" class="w-8 h-8 bg-slate-100 rounded-lg">-</button>
+                                <span class="font-black">${state.profile.restDuration}</span>
+                                <button onclick="updateProfile('restDuration', state.profile.restDuration + 5)" class="w-8 h-8 bg-slate-100 rounded-lg">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </main>
+            `;
+            renderNav(app);
+        }
+
+        // --- Controller Logic ---
+
+        function changeView(v) {
+            state.view = v;
+            render();
+        }
+
+        function startWorkout(id) {
+            state.currentPlan = WORKOUT_PLANS.find(p => p.id === id);
+            state.exerciseIdx = 0;
+            state.view = 'workout';
+            render();
+        }
+
+        function completeExercise() {
+            if (state.exerciseIdx < state.currentPlan.exercises.length - 1) {
+                state.timer = state.profile.restDuration;
+                state.view = 'rest';
+            } else {
+                finishWorkout();
+            }
+            render();
+        }
+
+        let restInterval;
+        function startRestInterval() {
+            clearInterval(restInterval);
+            restInterval = setInterval(() => {
+                state.timer--;
+                const el = document.getElementById('rest-timer');
+                if (el) el.innerText = state.timer + 's';
+                if (state.timer <= 0) {
+                    clearInterval(restInterval);
+                    skipRest();
+                }
+            }, 1000);
+        }
+
+        function addTime(s) { state.timer += s; render(); }
+        function skipRest() {
+            clearInterval(restInterval);
+            state.exerciseIdx++;
+            state.view = 'workout';
+            render();
+        }
+
+        function finishWorkout() {
+            const xpGained = Math.round(state.currentPlan.exercises.length * 25 * state.profile.difficulty);
+            state.profile.xp += xpGained;
+            state.profile.level = Math.floor(state.profile.xp / 500) + 1;
+            state.profile.streak++;
+            state.history.unshift({
+                planTitle: state.currentPlan.title,
+                xp: xpGained,
+                date: new Date().toLocaleDateString('id-ID')
+            });
+            state.view = 'finished';
+            saveState();
+        }
+
+        function updateProfile(field, val) {
+            state.profile[field] = val;
+            saveState();
+            render();
+        }
+
+        // Jalankan Pertama Kali
+        render();
+    </script>
+</body>
+</html>
+
